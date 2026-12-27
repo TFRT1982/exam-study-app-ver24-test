@@ -635,6 +635,19 @@
           <div id="questionTopicList">
             <p>週番号を選択すると題材が表示されます</p>
           </div>
+
+<!-- Ver.24 題材ID取得テスト用 -->
+<button type="button" onclick="
+  alert(
+    Array.from(
+      document.querySelectorAll(
+        'input[name=questionTopics]:checked'
+      )
+    ).map(el => el.value).join(', ') || '選択なし'
+  )
+">
+  🔍 選択した題材IDを確認（テスト）
+</button>
                   
         </div>
         
