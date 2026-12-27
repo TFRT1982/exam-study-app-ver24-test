@@ -635,12 +635,7 @@
           <div id="questionTopicList">
             <p>週番号を選択すると題材が表示されます</p>
           </div>
-
-          <!-- Ver.24 題材表示テスト用ボタン -->
-          <button type="button" onclick="renderQuestionTopics()">
-            🔍 題材を表示（テスト）
-          </button>
-        
+                  
         </div>
         
         <br><br>
@@ -2063,6 +2058,13 @@ function clearQuestionImages() {
       return;
     }
 
+// Ver.24 選択された題材IDを取得
+const selectedTopicIds = Array.from(
+  document.querySelectorAll(
+    'input[name="questionTopics"]:checked'
+  )
+).map(checkbox => checkbox.value);
+
     const questionId = currentSubject + "-" + number;
 
     const exists = registeredQuestions.some(
@@ -2074,13 +2076,14 @@ function clearQuestionImages() {
       return;
     }
 
-    const question = {
-      id: questionId,
-      number: number,
-      subject: currentSubject,
-      images: [...questionImages],
-      createdAt: new Date().toISOString()
-    };
+const question = {
+  id: questionId,
+  number: number,
+  subject: currentSubject,
+  topicIds: [...selectedTopicIds],
+  images: [...questionImages],
+  createdAt: new Date().toISOString()
+};
 
     registeredQuestions.push(question);
 
