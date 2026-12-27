@@ -640,11 +640,6 @@
           <button type="button" onclick="renderQuestionTopics()">
             🔍 題材を表示（テスト）
           </button>
-
-<!-- Ver.24 題材保存テスト用ボタン -->
-<button type="button" onclick="testSaveMagnetism()">
-  💾 磁力を保存（テスト）
-</button>
         
         </div>
         
@@ -4835,6 +4830,26 @@ async function testSaveMagnetism() {
     }
 
   });
+
+// =====================================
+// Ver.24 題材選択欄の自動更新
+// =====================================
+[
+  "questionGrade",
+  "questionBook",
+  "questionWeek"
+].forEach(id => {
+
+  const element = document.getElementById(id);
+
+  if (!element) return;
+
+  element.addEventListener(
+    "change",
+    renderQuestionTopics
+  );
+
+});
 
   // 初期表示
   updateQuestionCode();
