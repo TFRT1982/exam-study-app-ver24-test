@@ -640,6 +640,11 @@
           <button type="button" onclick="renderQuestionTopics()">
             🔍 題材を表示（テスト）
           </button>
+
+<!-- Ver.24 題材保存テスト用ボタン -->
+<button type="button" onclick="testSaveMagnetism()">
+  💾 磁力を保存（テスト）
+</button>
         
         </div>
         
@@ -4671,6 +4676,37 @@ function closePDFReviewStats() {
         name: topicMaster[id]
       }));
   }
+
+// =====================================
+// Ver.24 題材保存テスト（一時使用）
+// =====================================
+async function testSaveMagnetism() {
+
+  try {
+
+    await saveTopicToDB(
+      "science-magnetism",
+      "磁力"
+    );
+
+    await saveWeekTopicToDB(
+      "science-4-A-1",
+      "science-magnetism"
+    );
+
+    alert("磁力の保存テストが完了しました。");
+
+  } catch (error) {
+
+    console.error(error);
+
+    alert(
+      "保存テストに失敗しました。\n" +
+      error.message
+    );
+
+  }
+}
 
   // =====================================
   // Ver.24 題材選択欄を表示
