@@ -636,19 +636,6 @@
             <p>週番号を選択すると題材が表示されます</p>
           </div>
 
-<!-- Ver.24 題材ID取得テスト用 -->
-<button type="button" onclick="
-  alert(
-    Array.from(
-      document.querySelectorAll(
-        'input[name=questionTopics]:checked'
-      )
-    ).map(el => el.value).join(', ') || '選択なし'
-  )
-">
-  🔍 選択した題材IDを確認（テスト）
-</button>
-
 <!-- Ver.24 2つ目の題材保存テスト用 -->
 <button type="button" onclick="testSaveSecondTopic()">
   💾 テスト題材2を保存（テスト）
@@ -4692,60 +4679,6 @@ function closePDFReviewStats() {
         name: topicMaster[id]
       }));
   }
-
-// =====================================
-// Ver.24 題材保存テスト（一時使用）
-// =====================================
-async function testSaveMagnetism() {
-
-  try {
-
-    await saveTopicToDB(
-      "science-magnetism",
-      "磁力"
-    );
-
-    await saveWeekTopicToDB(
-      "science-4-A-1",
-      "science-magnetism"
-    );
-
-    alert("磁力の保存テストが完了しました。");
-
-  } catch (error) {
-
-    console.error(error);
-
-    alert(
-      "保存テストに失敗しました。\n" +
-      error.message
-    );
-
-  }
-}
-
-// =====================================
-// Ver.24 複数題材の保存テスト
-// =====================================
-async function testSaveSecondTopic() {
-  try {
-    await saveTopicToDB(
-      "science-test-topic-2",
-      "テスト題材2"
-    );
-
-    await saveWeekTopicToDB(
-      "science-4-A-1",
-      "science-test-topic-2"
-    );
-
-    alert("2つ目の題材を保存しました。");
-
-  } catch (error) {
-    console.error(error);
-    alert("保存エラー：" + error.message);
-  }
-}
 
   // =====================================
   // Ver.24 題材選択欄を表示
