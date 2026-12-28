@@ -782,6 +782,17 @@
             >
               🔍 題材データを比較（保存しない）
             </button>
+
+            <!-- Ver.24 題材JSON保存 -->
+            <button
+              type="button"
+              onclick="importAndSaveTopicData(
+              document.getElementById('topicImportFile').files[0]
+              )"
+            >
+              💾 題材JSONを読み込んで保存
+            </button>
+            
          </div> 
 
         <h3>📥 問題データの読み込み</h3>
@@ -4819,6 +4830,58 @@ async function exportTopicData() {
   }
 
   // =====================================
+  // Ver.24 題材JSONを確認して保存
+  // =====================================
+  async function importAndSaveTopicData(file) {
+
+    if (!file) {
+      alert("題材JSONファイルを選択してください。");
+      return;
+    }
+
+    try {
+
+      const data = JSON.parse(await file.text());
+
+      // 保存前に整合性を検証
+      validateTopicBackup(data);
+
+      const message =
+        "題材JSONをIndexedDBに読み込みます。\n\n" +
+        "題材マスター：" + data.topics.length + "件\n" +
+        "週・題材対応：" + data.weekTopics.length + "件\n\n" +
+       "既存データは上書きせず、新規データのみ追加します。\n" +
+        "実行しますか？";
+
+      if (!confirm(message)) {
+        return;
+      }
+
+      const result = await saveTopicBackupToDB(data);
+
+      alert(
+        "題材JSONの読み込みが完了しました。\n\n" +
+        "【題材マスター】\n" +
+        "追加：" + result.addedTopics + "件\n" +
+        "スキップ：" + result.skippedTopics + "件\n\n" +
+        "【週・題材対応】\n" +
+        "追加：" + result.addedWeeks + "件\n" +
+        "スキップ：" + result.skippedWeeks + "件"
+     );
+
+    } catch (error) {
+
+      console.error(error);
+
+      alert(
+        "題材JSONの保存に失敗しました。\n" +
+        error.message
+      );
+
+    }
+  }
+
+  // =====================================
   // Ver.24 題材JSONと保存済みデータの比較
   // ※読み取り専用
   // =====================================
@@ -5031,6 +5094,159 @@ async function exportTopicData() {
     }
 
     return true;
+  }
+
+  // =====================================
+  // Ver.24 題材JSONの一括保存
+  // エラー時はトランザクション全体を取り消す
+  // =====================================
+  async function saveTopicBackupToDB(data) {
+
+    // 保存開始前にJSON全体を検証
+    validateTopicBackup(data);
+
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+   });
+
+    try {
+
+      return await new Promise((resolve, reject) => {
+
+        const tx = db.transaction(
+          [TOPIC_STORE_NAME, WEEK_TOPIC_STORE_NAME],
+          "readwrite"
+       );
+
+        const topicStore = tx.objectStore(TOPIC_STORE_NAME);
+        const weekStore = tx.objectStore(WEEK_TOPIC_STORE_NAME);
+
+        const topicsRequest = topicStore.getAll();
+        const weeksRequest = weekStore.getAll();
+
+        let savedTopics = null;
+        let savedWeeks = null;
+
+        let result = {
+          addedTopics: 0,
+          skippedTopics: 0,
+          addedWeeks: 0,
+          skippedWeeks: 0
+       };
+
+        let failure = null;
+
+        function prepareSave() {
+
+          if (savedTopics === null || savedWeeks === null) {
+           return;
+          }
+
+          try {
+
+            const topicMap = new Map(
+              savedTopics.map(t => [t.id, t])
+            );
+
+            const weekIds = new Set(
+              savedWeeks.map(w => w.id)
+            );
+
+            // 既存データとの衝突を先に確認
+            for (const topic of data.topics) {
+
+              const existing = topicMap.get(topic.id);
+
+              if (
+               existing &&
+                existing.name !== topic.name
+              ) {
+                throw new Error(
+                  "題材名が一致しません：" + topic.id
+                );
+              }
+           }
+
+            // 題材マスターを追加
+            for (const topic of data.topics) {
+
+              if (topicMap.has(topic.id)) {
+                result.skippedTopics++;
+              } else {
+
+                topicStore.add({
+                  id: topic.id,
+                  name: topic.name
+                });
+
+                result.addedTopics++;
+              }
+            }
+
+            // 週・題材対応を追加
+            for (const item of data.weekTopics) {
+
+              const id =
+                item.weekCode + "::" + item.topicId;
+
+              if (weekIds.has(id)) {
+                result.skippedWeeks++;
+              } else {
+
+                weekStore.add({
+                  id: id,
+                  weekCode: item.weekCode,
+                  topicId: item.topicId
+                });
+
+                result.addedWeeks++;
+              }
+            }
+
+          } catch (error) {
+
+            failure = error;
+            tx.abort();
+
+          }
+        }
+
+        topicsRequest.onsuccess = () => {
+          savedTopics = topicsRequest.result;
+          prepareSave();
+       };
+
+        weeksRequest.onsuccess = () => {
+          savedWeeks = weeksRequest.result;
+          prepareSave();
+        };
+
+        tx.oncomplete = () => {
+          resolve(result);
+        };
+
+        tx.onerror = () => {
+          failure = failure || tx.error;
+        };
+
+        tx.onabort = () => {
+          reject(
+            failure ||
+            tx.error ||
+            new Error("題材データの保存を中止しました。")
+         );
+        };
+
+      });
+
+    } finally {
+
+      db.close();
+
+    }
   }
 
   // =====================================
