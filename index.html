@@ -772,6 +772,16 @@
             >
               🔍 題材JSONを確認（保存しない）
             </button>
+
+            <!-- Ver.24 題材データ比較テスト -->
+            <button
+              type="button"
+              onclick="compareTopicData(
+              document.getElementById('topicImportFile').files[0]
+              )"
+            >
+              🔍 題材データを比較（保存しない）
+            </button>
          </div> 
 
         <h3>📥 問題データの読み込み</h3>
@@ -4802,6 +4812,147 @@ async function exportTopicData() {
         "題材JSONの読み込みに失敗しました。\n" +
         error.message
       );
+
+    }
+  }
+
+  // =====================================
+  // Ver.24 題材JSONと保存済みデータの比較
+  // ※読み取り専用
+  // =====================================
+  async function compareTopicData(file) {
+
+    if (!file) {
+      alert("題材JSONを選択してください。");
+     return;
+    }
+
+    try {
+
+      const data = JSON.parse(await file.text());
+
+      if (
+        data.type !== "topic_backup" ||
+        data.version !== 1 ||
+        !Array.isArray(data.topics) ||
+        !Array.isArray(data.weekTopics)
+      ) {
+        throw new Error("題材JSONの形式が正しくありません。");
+      }
+
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      let saved;
+
+      try {
+        saved = await new Promise((resolve, reject) => {
+
+          const tx = db.transaction(
+            [TOPIC_STORE_NAME, WEEK_TOPIC_STORE_NAME],
+            "readonly"
+          );
+
+          const topicsRequest =
+            tx.objectStore(TOPIC_STORE_NAME).getAll();
+
+          const weeksRequest =
+            tx.objectStore(WEEK_TOPIC_STORE_NAME).getAll();
+
+          tx.oncomplete = () => resolve({
+            topics: topicsRequest.result,
+            weekTopics: weeksRequest.result
+          });
+
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+
+      } finally {
+        db.close();
+      }
+
+      const savedTopics = new Map(
+        saved.topics.map(t => [t.id, t])
+      );
+
+      const savedWeeks = new Set(
+        saved.weekTopics.map(w => w.id)
+      );
+
+      let newTopics = 0;
+      let existingTopics = 0;
+      let conflicts = 0;
+
+      for (const topic of data.topics) {
+
+        if (
+          typeof topic.id !== "string" ||
+          !topic.id.trim() ||
+          typeof topic.name !== "string" ||
+          !topic.name.trim()
+       ) {
+         throw new Error("題材マスターに不正なデータがあります。");
+       }
+
+        const existing = savedTopics.get(topic.id);
+
+        if (!existing) {
+          newTopics++;
+        } else if (existing.name === topic.name) {
+          existingTopics++;
+        } else {
+         conflicts++;
+        }
+      }
+
+      let newWeeks = 0;
+      let existingWeeks = 0;
+
+      for (const item of data.weekTopics) {
+
+        if (
+          typeof item.weekCode !== "string" ||
+          !item.weekCode.trim() ||
+          typeof item.topicId !== "string" ||
+          !item.topicId.trim()
+       ) {
+          throw new Error("週・題材対応に不正なデータがあります。");
+        }
+
+        const id = item.weekCode + "::" + item.topicId;
+
+        if (savedWeeks.has(id)) {
+          existingWeeks++;
+        } else {
+          newWeeks++;
+        }
+      }
+
+      alert(
+        "題材データの比較結果\n\n" +
+        "【題材マスター】\n" +
+        "新規：" + newTopics + "件\n" +
+        "登録済み：" + existingTopics + "件\n" +
+        "名前の不一致：" + conflicts + "件\n\n"
+        "【週・題材対応】\n" +
+        "新規：" + newWeeks + "件\n" +
+        "登録済み：" + existingWeeks + "件\n\n" +
+        "※データは変更していません。"
+      );
+
+    } catch (error) {
+
+      console.error(error);
+
+      alert(
+        "比較に失敗しました。\n" +
+        error.message
+     );
 
     }
   }
