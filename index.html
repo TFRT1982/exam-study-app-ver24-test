@@ -749,6 +749,11 @@
           📤 問題データを書き出す
         </button>
 
+        <!-- Ver.24 題材データJSON書き出し -->
+         <button type="button" onclick="exportTopicData()">
+            📤 題材データを書き出す
+          </button>
+
         <h3>📥 問題データの読み込み</h3>
         
         <input
@@ -4614,6 +4619,99 @@ function closePDFReviewStats() {
       };
     });
   }
+
+// =====================================
+// Ver.24 題材データJSON書き出し
+// =====================================
+async function exportTopicData() {
+
+  try {
+
+    const db = await openStudyDB();
+
+    const data = await new Promise((resolve, reject) => {
+
+      const transaction = db.transaction(
+        [TOPIC_STORE_NAME, WEEK_TOPIC_STORE_NAME],
+        "readonly"
+      );
+
+      const topicsRequest = transaction
+        .objectStore(TOPIC_STORE_NAME)
+        .getAll();
+
+      const weekTopicsRequest = transaction
+        .objectStore(WEEK_TOPIC_STORE_NAME)
+        .getAll();
+
+      let topics = [];
+      let weekTopics = [];
+
+      topicsRequest.onsuccess = () => {
+        topics = topicsRequest.result;
+      };
+
+      weekTopicsRequest.onsuccess = () => {
+        weekTopics = weekTopicsRequest.result;
+      };
+
+      transaction.oncomplete = () => {
+        resolve({ topics, weekTopics });
+      };
+
+      transaction.onerror = () => {
+        reject(transaction.error);
+      };
+
+      transaction.onabort = () => {
+        reject(transaction.error);
+      };
+
+    });
+
+    const backup = {
+      type: "topic_backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      topics: data.topics,
+      weekTopics: data.weekTopics
+    };
+
+    const blob = new Blob(
+      [JSON.stringify(backup, null, 2)],
+      { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "study_topics_ver24.json";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    alert(
+      "題材データを書き出しました。\n\n" +
+      "題材マスター：" + data.topics.length + "件\n" +
+      "週・題材対応：" + data.weekTopics.length + "件"
+    );
+
+  } catch (error) {
+
+    console.error(error);
+
+    alert(
+      "題材データの書き出しに失敗しました。\n" +
+      error.message
+    );
+
+  }
+}
 
   // =====================================
   // Ver.24 週と題材の紐付け
