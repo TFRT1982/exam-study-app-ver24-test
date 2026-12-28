@@ -4759,6 +4759,8 @@ async function exportTopicData() {
       const text = await file.text();
       const data = JSON.parse(text);
 
+      validateTopicBackup(data);
+
       // JSONの基本形式を確認
       if (
         data.type !== "topic_backup" ||
@@ -4830,6 +4832,8 @@ async function exportTopicData() {
     try {
 
       const data = JSON.parse(await file.text());
+
+      validateTopicBackup(data);
 
       if (
         data.type !== "topic_backup" ||
@@ -4955,6 +4959,78 @@ async function exportTopicData() {
      );
 
     }
+  }
+
+  // =====================================
+  // Ver.24 題材JSONの整合性検証
+  // ※IndexedDBへの書き込みなし
+  // =====================================
+  function validateTopicBackup(data) {
+
+    if (
+      !data ||
+     data.type !== "topic_backup" ||
+     data.version !== 1 ||
+      !Array.isArray(data.topics) ||
+     !Array.isArray(data.weekTopics)
+    ) {
+      throw new Error("題材JSONの基本形式が正しくありません。");
+   }
+
+    const topicIds = new Set();
+
+    // 題材マスターの検証
+    for (const topic of data.topics) {
+
+      if (
+        !topic ||
+        typeof topic.id !== "string" ||
+        !topic.id.trim() ||
+        typeof topic.name !== "string" ||
+       !topic.name.trim()
+      ) {
+        throw new Error("題材マスターに不正なデータがあります。");
+     }
+
+      if (topicIds.has(topic.id)) {
+        throw new Error("題材IDが重複しています：" + topic.id);
+      }
+
+      topicIds.add(topic.id);
+    }
+
+    const weekTopicIds = new Set();
+
+    // 週・題材対応の検証
+    for (const item of data.weekTopics) {
+
+      if (
+        !item ||
+        typeof item.weekCode !== "string" ||
+        !item.weekCode.trim() ||
+       typeof item.topicId !== "string" ||
+       !item.topicId.trim()
+      ) {
+        throw new Error("週・題材対応に不正なデータがあります。");
+      }
+
+      // 題材マスターに存在するか確認
+      if (!topicIds.has(item.topicId)) {
+        throw new Error(
+          "未登録の題材IDが参照されています：" + item.topicId
+       );
+      }
+
+      const id = item.weekCode + "::" + item.topicId;
+
+      if (weekTopicIds.has(id)) {
+        throw new Error("週・題材対応が重複しています：" + id);
+      }
+
+      weekTopicIds.add(id);
+    }
+
+    return true;
   }
 
   // =====================================
