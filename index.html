@@ -752,7 +752,27 @@
         <!-- Ver.24 題材データJSON書き出し -->
          <button type="button" onclick="exportTopicData()">
             📤 題材データを書き出す
-          </button>
+         </button>
+
+        <!-- Ver.24 題材JSON読み込みテスト -->
+         <div>
+            <p>📥 題材JSONの形式確認</p>
+            
+            <input
+                type="file"
+                id="topicImportFile"
+                accept=".json,application/json"
+            >
+
+            <button
+                type="button"
+                onclick="importTopicData(
+                document.getElementById('topicImportFile').files[0]
+                )"
+            >
+              🔍 題材JSONを確認（保存しない）
+            </button>
+         </div> 
 
         <h3>📥 問題データの読み込み</h3>
         
@@ -4712,6 +4732,79 @@ async function exportTopicData() {
 
   }
 }
+
+  // =====================================
+  // Ver.24 題材JSON読み込み・形式検証
+  // ※この段階ではDBに保存しない
+  // =====================================
+  async function importTopicData(file) {
+
+    if (!file) {
+      alert("題材JSONファイルを選択してください。");
+      return;
+    }
+
+    try {
+
+      const text = await file.text();
+      const data = JSON.parse(text);
+
+      // JSONの基本形式を確認
+      if (
+        data.type !== "topic_backup" ||
+        data.version !== 1 ||
+        !Array.isArray(data.topics) ||
+        !Array.isArray(data.weekTopics)
+      ) {
+        throw new Error("題材JSONの形式が正しくありません。");
+      }
+
+      // 題材マスターの内容を確認
+      for (const topic of data.topics) {
+
+        if (
+          !topic.id ||
+          !topic.name ||
+          typeof topic.id !== "string" ||
+          typeof topic.name !== "string"
+        ) {
+          throw new Error("題材マスターに不正なデータがあります。");
+        }
+
+      }
+
+      // 週・題材対応の内容を確認
+      for (const item of data.weekTopics) {
+
+        if (
+          !item.weekCode ||
+          !item.topicId ||
+          typeof item.weekCode !== "string" ||
+          typeof item.topicId !== "string"
+        ) {
+          throw new Error("週・題材対応に不正なデータがあります。");
+        }
+
+      }
+
+      alert(
+        "題材JSONの形式確認に成功しました。\n\n" +
+        "題材マスター：" + data.topics.length + "件\n" +
+        "週・題材対応：" + data.weekTopics.length + "件\n\n" +
+        "※まだIndexedDBには保存していません。"
+      );
+
+    } catch (error) {
+
+      console.error(error);
+
+      alert(
+        "題材JSONの読み込みに失敗しました。\n" +
+        error.message
+      );
+
+    }
+  }
 
   // =====================================
   // Ver.24 週と題材の紐付け
