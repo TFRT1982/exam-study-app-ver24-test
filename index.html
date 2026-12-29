@@ -4831,6 +4831,7 @@ async function exportTopicData() {
 
   // =====================================
   // Ver.24 題材JSONを確認して保存
+  // 保存前に差分を表示
   // =====================================
   async function importAndSaveTopicData(file) {
 
@@ -4843,20 +4844,35 @@ async function exportTopicData() {
 
       const data = JSON.parse(await file.text());
 
-      // 保存前に整合性を検証
-      validateTopicBackup(data);
+      // 保存前に整合性検証と差分計算
+      const diff = await getTopicImportDiff(data);
+
+      // 題材名の不一致がある場合は保存しない
+      if (diff.conflicts > 0) {
+        alert(
+          "題材名の不一致が " + diff.conflicts + "件あります。\n" +
+          "保存を中止しました。"
+        );
+        return;
+      }
 
       const message =
         "題材JSONをIndexedDBに読み込みます。\n\n" +
-        "題材マスター：" + data.topics.length + "件\n" +
-        "週・題材対応：" + data.weekTopics.length + "件\n\n" +
-       "既存データは上書きせず、新規データのみ追加します。\n" +
-        "実行しますか？";
+        "【題材マスター】\n" +
+        "新規追加：" + diff.newTopics + "件\n" +
+        "登録済み：" + diff.existingTopics + "件\n\n" +
+        "【週・題材対応】\n" +
+        "新規追加：" + diff.newWeeks + "件\n" +
+        "登録済み：" + diff.existingWeeks + "件\n\n" +
+        "既存データは上書きしません。\n" +
+        "新規データだけを追加します。\n\n" +
+        "保存を実行しますか？";
 
       if (!confirm(message)) {
         return;
       }
 
+      // 既存の一括保存関数を使用
       const result = await saveTopicBackupToDB(data);
 
       alert(
@@ -4867,7 +4883,7 @@ async function exportTopicData() {
         "【週・題材対応】\n" +
         "追加：" + result.addedWeeks + "件\n" +
         "スキップ：" + result.skippedWeeks + "件"
-     );
+      );
 
     } catch (error) {
 
@@ -4889,127 +4905,26 @@ async function exportTopicData() {
 
     if (!file) {
       alert("題材JSONを選択してください。");
-     return;
+      return;
     }
 
     try {
 
       const data = JSON.parse(await file.text());
 
-      validateTopicBackup(data);
+      // 共通関数で整合性検証と差分計算
+      const result = await getTopicImportDiff(data);
 
-      if (
-        data.type !== "topic_backup" ||
-        data.version !== 1 ||
-        !Array.isArray(data.topics) ||
-        !Array.isArray(data.weekTopics)
-      ) {
-        throw new Error("題材JSONの形式が正しくありません。");
-      }
-
-      const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-
-      let saved;
-
-      try {
-        saved = await new Promise((resolve, reject) => {
-
-          const tx = db.transaction(
-            [TOPIC_STORE_NAME, WEEK_TOPIC_STORE_NAME],
-            "readonly"
-          );
-
-          const topicsRequest =
-            tx.objectStore(TOPIC_STORE_NAME).getAll();
-
-          const weeksRequest =
-            tx.objectStore(WEEK_TOPIC_STORE_NAME).getAll();
-
-          tx.oncomplete = () => resolve({
-            topics: topicsRequest.result,
-            weekTopics: weeksRequest.result
-          });
-
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-        });
-
-      } finally {
-        db.close();
-      }
-
-      const savedTopics = new Map(
-        saved.topics.map(t => [t.id, t])
-      );
-
-      const savedWeeks = new Set(
-        saved.weekTopics.map(w => w.id)
-      );
-
-      let newTopics = 0;
-      let existingTopics = 0;
-      let conflicts = 0;
-
-      for (const topic of data.topics) {
-
-        if (
-          typeof topic.id !== "string" ||
-          !topic.id.trim() ||
-          typeof topic.name !== "string" ||
-          !topic.name.trim()
-       ) {
-         throw new Error("題材マスターに不正なデータがあります。");
-       }
-
-        const existing = savedTopics.get(topic.id);
-
-        if (!existing) {
-          newTopics++;
-        } else if (existing.name === topic.name) {
-          existingTopics++;
-        } else {
-         conflicts++;
-        }
-      }
-
-      let newWeeks = 0;
-      let existingWeeks = 0;
-
-      for (const item of data.weekTopics) {
-
-        if (
-          typeof item.weekCode !== "string" ||
-          !item.weekCode.trim() ||
-          typeof item.topicId !== "string" ||
-          !item.topicId.trim()
-       ) {
-          throw new Error("週・題材対応に不正なデータがあります。");
-        }
-
-        const id = item.weekCode + "::" + item.topicId;
-
-        if (savedWeeks.has(id)) {
-          existingWeeks++;
-        } else {
-          newWeeks++;
-        }
-      }
-
-      alert(
-        "題材データの比較結果\n\n" +
-        "【題材マスター】\n" +
-        "新規：" + newTopics + "件\n" +
-        "登録済み：" + existingTopics + "件\n" +
-        "名前の不一致：" + conflicts + "件\n\n" +
-        "【週・題材対応】\n" +
-        "新規：" + newWeeks + "件\n" +
-        "登録済み：" + existingWeeks + "件\n\n" +
-        "※データは変更していません。"
+     alert(
+       "題材データの比較結果\n\n" +
+       "【題材マスター】\n" +
+       "新規：" + result.newTopics + "件\n" +
+       "登録済み：" + result.existingTopics + "件\n" +
+       "名前の不一致：" + result.conflicts + "件\n\n" +
+       "【週・題材対応】\n" +
+       "新規：" + result.newWeeks + "件\n" +
+       "登録済み：" + result.existingWeeks + "件\n\n" +
+       "※データは変更していません。"
       );
 
     } catch (error) {
@@ -5019,9 +4934,108 @@ async function exportTopicData() {
       alert(
         "比較に失敗しました。\n" +
         error.message
-     );
+      );
 
     }
+  }
+
+  // =====================================
+  // Ver.24 題材JSONの差分計算
+  // ※読み取り専用・保存しない
+  // =====================================
+  async function getTopicImportDiff(data) {
+
+    // JSON全体の整合性を確認
+    validateTopicBackup(data);
+
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+
+    let saved;
+
+    try {
+
+      saved = await new Promise((resolve, reject) => {
+
+        const tx = db.transaction(
+          [TOPIC_STORE_NAME, WEEK_TOPIC_STORE_NAME],
+          "readonly"
+        );
+
+        const topicsRequest =
+          tx.objectStore(TOPIC_STORE_NAME).getAll();
+
+        const weeksRequest =
+          tx.objectStore(WEEK_TOPIC_STORE_NAME).getAll();
+
+        tx.oncomplete = () => {
+          resolve({
+            topics: topicsRequest.result,
+            weekTopics: weeksRequest.result
+          });
+       };
+
+        tx.onerror = () => {
+          reject(tx.error || new Error("DBの読み取りに失敗しました。"));
+        };
+
+        tx.onabort = () => {
+          reject(tx.error || new Error("DBの読み取りが中止されました。"));
+        };
+
+      });
+
+    } finally {
+      db.close();
+    }
+
+    const savedTopics = new Map(
+      saved.topics.map(t => [t.id, t])
+   );
+
+    const savedWeeks = new Set(
+      saved.weekTopics.map(w => w.id)
+    );
+
+    const result = {
+      newTopics: 0,
+      existingTopics: 0,
+      conflicts: 0,
+      newWeeks: 0,
+      existingWeeks: 0
+    };
+
+    // 題材マスターの差分
+    for (const topic of data.topics) {
+
+      const existing = savedTopics.get(topic.id);
+
+      if (!existing) {
+        result.newTopics++;
+      } else if (existing.name === topic.name) {
+        result.existingTopics++;
+      } else {
+        result.conflicts++;
+      }
+    }
+
+    // 週・題材対応の差分
+    for (const item of data.weekTopics) {
+
+      const id = item.weekCode + "::" + item.topicId;
+
+      if (savedWeeks.has(id)) {
+        result.existingWeeks++;
+      } else {
+        result.newWeeks++;
+      }
+    }
+
+    return result;
   }
 
   // =====================================
